@@ -1250,6 +1250,12 @@ $defs: # JSON Schema definition (maybe we should move these to a separate file)
         type: integer
         default: 20
         minimum: 0
+      labelSpacing:
+        description: The minimum gap between labels in the fishbone layout, in SVG units.
+        type: number
+        default: 8
+        minimum: 0
+        maximum: 1000
       useMaxWidth:
         type: boolean
         default: false

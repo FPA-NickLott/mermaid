@@ -62,6 +62,46 @@ ishikawa-beta
 - Subsequent lines are causes of the event.
 - "Fishbone" structure is indicated by indentation.
 
+## Label spacing
+
+Mermaid measures the labels and makes room for them automatically. For more breathing room,
+add `ishikawa.labelSpacing` to the diagram's frontmatter:
+
+```mermaid
+---
+config:
+  ishikawa:
+    labelSpacing: 18
+---
+ishikawa-beta
+    Blurry photo
+    Equipment
+        Image stabilisation turned off
+        Tripod mounting plate is loose
+    Lighting
+        Long exposure
+```
+
+```mermaid-example
+---
+config:
+  ishikawa:
+    labelSpacing: 18
+---
+ishikawa-beta
+    Blurry photo
+    Equipment
+        Image stabilisation turned off
+        Tripod mounting plate is loose
+    Lighting
+        Long exposure
+```
+
+`labelSpacing` sets the minimum gap in SVG units. It defaults to `8` and accepts numbers from
+`0` to `1000`. At `0`, Mermaid still makes room for labels. Invalid values use the default.
+Increasing the gap can make the diagram wider or taller. `diagramPadding` changes only the
+outer margin, and `useMaxWidth` scales the finished diagram to fit the available width.
+
 ## Eliminated items
 
 Prefix an item with an ASCII hyphen followed by a space or tab (`- Item`) to mark it as
@@ -69,7 +109,7 @@ eliminated. Its label is displayed with visible strike-through and one adjacent 
 The item and its connecting branch remain in the diagram, so ruled-out causes can stay visible
 alongside candidates that still need investigation. No special font or HTML is required.
 
-```mermaid-example
+```mermaid
 ishikawa-beta
     Blurry Photo
     Equipment
@@ -79,7 +119,7 @@ ishikawa-beta
         Shutter speed too slow
 ```
 
-```mermaid
+```mermaid-example
 ishikawa-beta
     Blurry Photo
     Equipment

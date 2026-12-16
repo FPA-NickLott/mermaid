@@ -19,7 +19,7 @@ interface RoughContext {
 const FONT_SIZE_DEFAULT = 14;
 const LABEL_SPACING_DEFAULT = 8;
 const OUTLINE_RADIUS = 1;
-const LABEL_METRICS_ALLOWANCE = 2;
+const LABEL_METRICS_ALLOWANCE = 6;
 const SPINE_BASE_LENGTH = 250;
 const BONE_STUB = 30;
 const BONE_BASE = 60;
@@ -82,7 +82,12 @@ const draw: DrawDefinition = (_text, id, _version, diagram: Diagram) => {
   }
 
   const spineY = SPINE_BASE_LENGTH;
-  const labelSpacing = LABEL_SPACING_DEFAULT + LABEL_METRICS_ALLOWANCE;
+  const requestedSpacing = drawConfig.ishikawa?.labelSpacing;
+  const minimumGap =
+    typeof requestedSpacing === 'number' && requestedSpacing >= 0 && requestedSpacing <= 1000
+      ? requestedSpacing
+      : LABEL_SPACING_DEFAULT;
+  const labelSpacing = minimumGap + LABEL_METRICS_ALLOWANCE;
   const head = drawHead(g, 0, spineY, root.text, fontSize, roughContext, root.eliminated);
   let leftEdge = head.node()!.getBBox().x - OUTLINE_RADIUS;
   let spineX = 0;

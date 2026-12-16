@@ -135,6 +135,32 @@ test('the spine and nested classic branches remain attached', async ({ page }, t
   expect(attached).toEqual([true, true, true]);
 });
 
+test('frontmatter adjusts clearance even when the SVG scales to fit', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 500, height: 900 });
+  const measure = async (value?: string) => {
+    const source = `---\nconfig:\n  ishikawa:\n    useMaxWidth: true\n${value === undefined ? '' : `    labelSpacing: ${value}\n`}---\n${diagram}`;
+    await renderGraph(page, testInfo, source, { screenshot: false });
+    const svg = diagramSvg(page);
+    expect(await svg.evaluate((element: SVGSVGElement) => element.getScreenCTM()!.a)).toBeLessThan(
+      1
+    );
+    return labelGeometry(svg);
+  };
+  const baseline = await measure();
+  const wider = await measure('30.5');
+  expect(wider.count).toBe(baseline.count);
+  expect(wider.minGap, wider.nearest).toBeGreaterThanOrEqual(30.45);
+  expect(wider.minGap).toBeGreaterThan(baseline.minGap);
+  const zero = await measure('0');
+  expect(zero.minGap, zero.nearest).toBeGreaterThanOrEqual(-0.05);
+  expect(zero.minGap).toBeLessThan(baseline.minGap);
+  for (const invalid of ['-2', '1.0e+308', '"60"']) {
+    expect(await measure(invalid)).toEqual(baseline);
+  }
+});
+
 test('an effect can render without causes', async ({ page }, testInfo) => {
   await renderGraph(page, testInfo, 'ishikawa\nPhoto blur', { screenshot: false });
   await expect(diagramSvg(page).locator('.ishikawa-head-label')).toHaveText('Photo blur');

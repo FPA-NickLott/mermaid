@@ -1691,6 +1691,10 @@ export interface IshikawaDiagramConfig extends BaseDiagramConfig {
    *
    */
   diagramPadding?: number;
+  /**
+   * The minimum gap between labels in the fishbone layout, in SVG units.
+   */
+  labelSpacing?: number;
   useMaxWidth?: boolean;
 }
 /**
