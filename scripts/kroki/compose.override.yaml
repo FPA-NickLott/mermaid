@@ -1,0 +1,4 @@
+services:
+  mermaid:
+    image: kroki-mermaid:ishikawa-b9d489427
+    pull_policy: never
