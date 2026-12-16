@@ -17,6 +17,9 @@ interface RoughContext {
 }
 
 const FONT_SIZE_DEFAULT = 14;
+const LABEL_SPACING_DEFAULT = 8;
+const OUTLINE_RADIUS = 1;
+const LABEL_METRICS_ALLOWANCE = 2;
 const SPINE_BASE_LENGTH = 250;
 const BONE_STUB = 30;
 const BONE_BASE = 60;
@@ -27,6 +30,7 @@ const SIN_A = Math.sin(ANGLE);
 
 const applyPaddedViewBox = (svgEl: SVG, pad: number, maxW: boolean) => {
   const bbox = svgEl.node()!.getBBox();
+  pad += OUTLINE_RADIUS;
   const w = bbox.width + pad * 2;
   const h = bbox.height + pad * 2;
   configureSvgSize(svgEl, h, w, maxW);
@@ -77,24 +81,11 @@ const draw: DrawDefinition = (_text, id, _version, diagram: Diagram) => {
       .attr('class', 'ishikawa-arrow');
   }
 
+  const spineY = SPINE_BASE_LENGTH;
+  const labelSpacing = LABEL_SPACING_DEFAULT + LABEL_METRICS_ALLOWANCE;
+  const head = drawHead(g, 0, spineY, root.text, fontSize, roughContext, root.eliminated);
+  let leftEdge = head.node()!.getBBox().x - OUTLINE_RADIUS;
   let spineX = 0;
-  let spineY = SPINE_BASE_LENGTH;
-
-  // For handDrawn, defer spine drawing until coordinates are final
-  const spineLine = isHandDrawn
-    ? undefined
-    : drawLine(g, spineX, spineY, spineX, spineY, 'ishikawa-spine');
-  drawHead(g, spineX, spineY, root.text, fontSize, roughContext, root.eliminated);
-
-  if (!causes.length) {
-    if (isHandDrawn) {
-      drawLine(g, spineX, spineY, spineX, spineY, 'ishikawa-spine', roughContext);
-    }
-    applyPaddedViewBox(svg, padding, useMaxWidth);
-    return;
-  }
-
-  spineX -= 20;
 
   const upperCauses = causes.filter((_, i) => i % 2 === 0);
   const lowerCauses = causes.filter((_, i) => i % 2 === 1);
@@ -116,12 +107,6 @@ const draw: DrawDefinition = (_text, id, _version, diagram: Diagram) => {
   upperLen = Math.max(upperLen, upperStats.max * minSpacing);
   lowerLen = Math.max(lowerLen, lowerStats.max * minSpacing);
 
-  spineY = Math.max(upperLen, SPINE_BASE_LENGTH);
-  if (spineLine) {
-    spineLine.attr('y1', spineY).attr('y2', spineY);
-  }
-  g.select('.ishikawa-head-group').attr('transform', `translate(0,${spineY})`);
-
   const pairCount = Math.ceil(causes.length / 2);
   for (let p = 0; p < pairCount; p++) {
     const pg = g.append('g').attr('class', 'ishikawa-pair');
@@ -130,19 +115,21 @@ const draw: DrawDefinition = (_text, id, _version, diagram: Diagram) => {
       [causes[p * 2 + 1], 1, lowerLen] as const,
     ]) {
       if (cause) {
-        drawBranch(pg, cause, spineX, spineY, dir, len, fontSize, roughContext);
+        drawBranch(pg, cause, dir, len, fontSize, labelSpacing, roughContext);
       }
     }
-    spineX = pg
-      .selectAll('text')
-      .nodes()
-      .reduce((left, n) => Math.min(left, (n as SVGGraphicsElement).getBBox().x), Infinity);
+    const bounds = pg.node()!.getBBox();
+    spineX = Math.min(
+      spineX - 20,
+      leftEdge - labelSpacing - (bounds.x + bounds.width + OUTLINE_RADIUS)
+    );
+    pg.attr('transform', `translate(${spineX},${spineY})`);
+    leftEdge = spineX + bounds.x - OUTLINE_RADIUS;
   }
 
-  if (isHandDrawn) {
-    drawLine(g, spineX, spineY, 0, spineY, 'ishikawa-spine', roughContext);
-  } else {
-    spineLine!.attr('x1', spineX);
+  drawLine(g, spineX, spineY, 0, spineY, 'ishikawa-spine', roughContext);
+  g.select('.ishikawa-spine').lower();
+  if (!isHandDrawn) {
     const markerUrl = `url(#${markerId})`;
     g.selectAll('line.ishikawa-branch, line.ishikawa-sub-branch').attr('marker-start', markerUrl);
   }
@@ -172,7 +159,7 @@ const drawHead = (
   fontSize: number,
   roughContext?: RoughContext,
   eliminated = false
-): void => {
+) => {
   const maxChars = Math.max(6, Math.floor(110 / (fontSize * 0.6)));
   const headGroup = svg
     .append('g')
@@ -210,6 +197,7 @@ const drawHead = (
     headGroup.insert('path', ':first-child').attr('class', 'ishikawa-head').attr('d', headPath);
   }
   textEl.attr('transform', `translate(${(w - tb.width) / 2 - tb.x + 3},${-tb.y - tb.height / 2})`);
+  return headGroup;
 };
 
 interface LabelEntry {
@@ -269,8 +257,6 @@ const flattenTree = (children: IshikawaNode[], direction: 1 | -1) => {
 const drawCauseLabel = (
   svg: SVGGroup,
   text: string,
-  x: number,
-  y: number,
   direction: 1 | -1,
   fontSize: number,
   roughContext?: RoughContext,
@@ -280,17 +266,19 @@ const drawCauseLabel = (
   const lt = drawMultilineText(
     lg,
     text,
-    x,
-    y + 11 * direction,
+    0,
+    0,
     'ishikawa-label cause',
     'middle',
     fontSize,
     eliminated
   );
   const tb = lt.node()!.getBBox();
+  const boxX = -tb.width / 2 - 20;
+  lt.attr('transform', `translate(${-tb.x - tb.width / 2},0)`);
   if (roughContext) {
     const roughNode = roughContext.roughSvg.rectangle(
-      tb.x - 20,
+      boxX,
       tb.y - 2,
       tb.width + 40,
       tb.height + 4,
@@ -309,11 +297,13 @@ const drawCauseLabel = (
   } else {
     lg.insert('rect', ':first-child')
       .attr('class', 'ishikawa-label-box')
-      .attr('x', tb.x - 20)
+      .attr('x', boxX)
       .attr('y', tb.y - 2)
       .attr('width', tb.width + 40)
       .attr('height', tb.height + 4);
   }
+  const attachmentY = direction === -1 ? tb.y + tb.height + 2 : tb.y - 2;
+  return { group: lg, attachmentY };
 };
 
 // Emulate arrow marker since rough.js does not support marker on line
@@ -351,55 +341,76 @@ const drawArrowMarker = (
 const drawBranch = (
   svg: SVGGroup,
   node: IshikawaNode,
-  startX: number,
-  startY: number,
   direction: 1 | -1,
   length: number,
   fontSize: number,
+  labelSpacing: number,
   roughContext?: RoughContext
 ): void => {
-  const children = node.children ?? [];
-  const lineLen = length * (children.length ? 1 : 0.2);
-  const dx = -COS_A * lineLen;
-  const dy = SIN_A * lineLen * direction;
-  const endX = startX + dx;
-  const endY = startY + dy;
+  const { entries, yOrder } = flattenTree(node.children, direction);
+  const oddLabel = direction < 0 ? 'ishikawa-label up' : 'ishikawa-label down';
+  const cause = drawCauseLabel(svg, node.text, direction, fontSize, roughContext, node.eliminated);
+  const labels = entries.map((entry) => {
+    const group = svg.append('g').attr('class', 'ishikawa-sub-group');
+    const label = drawMultilineText(
+      group,
+      entry.text,
+      0,
+      0,
+      entry.depth % 2 === 0 ? 'ishikawa-label align' : oddLabel,
+      'end',
+      fontSize,
+      entry.eliminated
+    );
+    return { group, label };
+  });
 
-  drawLine(svg, startX, startY, endX, endY, 'ishikawa-branch', roughContext);
+  const minHeight = SIN_A * length * (entries.length ? 1 : 0.2);
+  const minStep = minHeight / (entries.length + 1);
+  let outerEdge = OUTLINE_RADIUS;
+  let distance = 0;
+  const ys = new Array<number>(entries.length);
+  for (const index of yOrder) {
+    const bounds = labels[index].label.node()!.getBBox();
+    const inner = direction === -1 ? -bounds.y - bounds.height : bounds.y;
+    const outer = direction === -1 ? -bounds.y : bounds.y + bounds.height;
+    distance = Math.max(distance + minStep, outerEdge + labelSpacing - inner);
+    ys[index] = direction * distance;
+    outerEdge = distance + outer;
+  }
+
+  const causeBounds = cause.group.node()!.getBBox();
+  const causeInner = direction === -1 ? -causeBounds.y - causeBounds.height : causeBounds.y;
+  const height = Math.max(
+    distance + minStep,
+    outerEdge + labelSpacing - (causeInner - direction * cause.attachmentY - OUTLINE_RADIUS)
+  );
+  const endX = (-COS_A * height) / SIN_A;
+  const endY = direction * height;
+
+  drawLine(svg, 0, 0, endX, endY, 'ishikawa-branch', roughContext).lower();
   if (roughContext) {
-    drawArrowMarker(svg, startX, startY, startX - endX, startY - endY, roughContext);
+    drawArrowMarker(svg, 0, 0, -endX, -endY, roughContext);
   }
-  drawCauseLabel(svg, node.text, endX, endY, direction, fontSize, roughContext, node.eliminated);
-
-  if (!children.length) {
-    return;
-  }
-
-  const { entries, yOrder } = flattenTree(children, direction);
-  const entryCount = entries.length;
-  const ys = new Array<number>(entryCount);
-  for (const [slot, entryIdx] of yOrder.entries()) {
-    ys[entryIdx] = startY + dy * ((slot + 1) / (entryCount + 1));
-  }
+  cause.group.attr('transform', `translate(${endX},${endY - cause.attachmentY})`);
 
   const bones = new Map<number, BoneInfo>();
   bones.set(-1, {
-    x0: startX,
-    y0: startY,
+    x0: 0,
+    y0: 0,
     x1: endX,
     y1: endY,
-    childCount: children.length,
+    childCount: node.children.length,
     childrenDrawn: 0,
   });
 
   const diagonalX = -COS_A;
   const diagonalY = SIN_A * direction;
-  const oddLabel = direction < 0 ? 'ishikawa-label up' : 'ishikawa-label down';
 
   for (const [i, e] of entries.entries()) {
     const y = ys[i];
     const par = bones.get(e.parentIndex)!;
-    const grp = svg.append('g').attr('class', 'ishikawa-sub-group');
+    const { group: grp } = labels[i];
 
     let bx0 = 0;
     let by0 = 0;
@@ -411,22 +422,19 @@ const drawBranch = (
       bx0 = lerp(par.x0, par.x1, dyP ? (y - par.y0) / dyP : 0.5);
       by0 = y;
       bx1 = bx0 - (e.childCount > 0 ? BONE_BASE + e.childCount * BONE_PER_CHILD : BONE_STUB);
-      drawLine(grp, bx0, y, bx1, y, 'ishikawa-sub-branch', roughContext);
-      if (roughContext) {
-        drawArrowMarker(grp, bx0, y, 1, 0, roughContext);
-      }
-      drawMultilineText(grp, e.text, bx1, y, 'ishikawa-label align', 'end', fontSize, e.eliminated);
     } else {
       // Diagonal bone: start from evenly-spaced point on parent's horizontal, angle toward target Y
       const k = par.childrenDrawn++;
       bx0 = lerp(par.x0, par.x1, (par.childCount - k) / (par.childCount + 1));
       by0 = par.y0;
       bx1 = bx0 + diagonalX * ((y - by0) / diagonalY);
-      drawLine(grp, bx0, by0, bx1, y, 'ishikawa-sub-branch', roughContext);
-      if (roughContext) {
-        drawArrowMarker(grp, bx0, by0, bx0 - bx1, by0 - y, roughContext);
-      }
-      drawMultilineText(grp, e.text, bx1, y, oddLabel, 'end', fontSize, e.eliminated);
+    }
+    grp.attr('transform', `translate(${bx1},${y})`);
+    const dx = bx0 - bx1;
+    const dy = by0 - y;
+    drawLine(grp, dx, dy, 0, 0, 'ishikawa-sub-branch', roughContext).lower();
+    if (roughContext) {
+      drawArrowMarker(grp, dx, dy, dx, dy, roughContext);
     }
 
     if (e.childCount > 0) {
@@ -444,21 +452,24 @@ const drawBranch = (
 
 const splitLines = (text: string): string[] => text.split(/<br\s*\/?>|\n/);
 
-const wrapText = (text: string, maxChars: number): string => {
-  if (text.length <= maxChars) {
-    return text;
-  }
-  const lines: string[] = [];
-  for (const word of text.split(/\s+/)) {
-    const last = lines.length - 1;
-    if (last >= 0 && lines[last].length + 1 + word.length <= maxChars) {
-      lines[last] += ' ' + word;
-    } else {
-      lines.push(word);
-    }
-  }
-  return lines.join('\n');
-};
+const wrapText = (text: string, maxChars: number): string =>
+  splitLines(text)
+    .flatMap((line) => {
+      if (line.length <= maxChars) {
+        return line;
+      }
+      const wrapped: string[] = [];
+      for (const word of line.split(/\s+/)) {
+        const last = wrapped.length - 1;
+        if (last >= 0 && wrapped[last].length + 1 + word.length <= maxChars) {
+          wrapped[last] += ' ' + word;
+        } else {
+          wrapped.push(word);
+        }
+      }
+      return wrapped;
+    })
+    .join('\n');
 
 const drawMultilineText = (
   g: SVGGroup,
@@ -471,14 +482,11 @@ const drawMultilineText = (
   eliminated = false
 ) => {
   const lines = splitLines(text);
-  const lh = fontSize * 1.05;
   const labelGroup = eliminated ? g.append('g').attr('class', 'ishikawa-eliminated-label') : g;
-  const el = labelGroup
-    .append('text')
-    .attr('class', cls)
-    .attr('text-anchor', anchor)
-    .attr('x', x)
-    .attr('y', y - ((lines.length - 1) * lh) / 2);
+  const el = labelGroup.append('text').attr('class', cls).attr('text-anchor', anchor).attr('x', x);
+  const renderedSize = Number.parseFloat(getComputedStyle(el.node()!).fontSize) || fontSize;
+  const lh = renderedSize * 1.05;
+  el.attr('y', y - ((lines.length - 1) * lh) / 2);
   for (const [i, line] of lines.entries()) {
     el.append('tspan')
       .attr('x', x)
@@ -491,7 +499,7 @@ const drawMultilineText = (
 
   el.classed('ishikawa-eliminated-text', true);
   const bounds = el.node()!.getBBox();
-  const gap = fontSize * 0.35;
+  const gap = renderedSize * 0.35;
   const symbol = labelGroup
     .append('text')
     .attr('class', `${cls} ishikawa-elimination-symbol`)
@@ -527,8 +535,7 @@ const drawLine = (
       stroke: roughContext.lineColor,
       strokeWidth: 2,
     });
-    g.append(() => roughNode).attr('class', cls);
-    return undefined;
+    return g.append(() => roughNode).attr('class', cls);
   }
   return g
     .append('line')
